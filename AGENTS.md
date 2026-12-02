@@ -115,8 +115,10 @@ catches that — `hack/check-docs.mjs` fails unless the generator's
 `.dsgen` stamp is there, the sha it recorded matches the docs' sha,
 every theme, locale and page kind arrived in `_site`, and the root
 `_redirects` sends the old `/design-system/` addresses (the overview,
-a page, and the unhashed `tokens.css`, `theme-*.css` and `shell.css`)
-to files that are really there. Don't weaken it.
+a page, and the unhashed `tokens.css`, `theme-*.css` and `shell.css`),
+and the `/components/tokens.css` and `shell.css` the homepage linked
+before Fiesta 2 (rules in `src/_redirects`), to files that are really
+there. Don't weaken it.
 
 ## The tour is generated too
 
