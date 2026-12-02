@@ -165,7 +165,9 @@ const exists = (p) => {
     if (exists(join(out, name))) fail(`components: ${name} was published inside ${MOUNT}`);
   }
   if (!exists(join(out, "index.html"))) fail("components: no index.html in the built site");
-  if (!exists(join(out, "tokens.css"))) fail("components: no tokens.css in the built site");
+  for (const name of ["core.css", "extras.css", "shell-sidebar.css"]) {
+    if (!exists(join(out, name))) fail(`components: no ${name} in the built site`);
+  }
 
   // 4. Every theme, every locale, every page kind. This is the check
   //    that turns "the tree silently didn't generate" from a deploy into
@@ -249,8 +251,15 @@ const exists = (p) => {
     const mustLand = [
       [`${OLD_MOUNT}/`, `${MOUNT}/`],
       [OLD_MOUNT, `${MOUNT}/`],
-      [`${OLD_MOUNT}/tokens.css`, `${MOUNT}/tokens.css`],
-      [`${OLD_MOUNT}/shell.css`, `${MOUNT}/shell.css`],
+      // Fiesta 2 (Rastrillo v0.53.0) split tokens.css into core.css and
+      // extras.css, and shell.css into a file for each shell. dsgen
+      // sends the old /design-system names to core.css and the sidebar
+      // shell; src/_redirects does the same for the /components names
+      // the homepage linked until then.
+      [`${OLD_MOUNT}/tokens.css`, `${MOUNT}/core.css`],
+      [`${OLD_MOUNT}/shell.css`, `${MOUNT}/shell-sidebar.css`],
+      [`${MOUNT}/tokens.css`, `${MOUNT}/core.css`],
+      [`${MOUNT}/shell.css`, `${MOUNT}/shell-sidebar.css`],
       ...themes.map((t) => [`${OLD_MOUNT}/theme-${t}.css`, `${MOUNT}/theme-${t}.css`]),
       [`${OLD_MOUNT}/day/en/`, `${MOUNT}/day/en/`],
       [`${OLD_MOUNT}/day/en/icons.html`, `${MOUNT}/day/en/icons.html`],
