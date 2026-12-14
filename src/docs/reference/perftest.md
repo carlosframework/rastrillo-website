@@ -107,24 +107,35 @@ stylesheets and scripts are not counted, and neither is the HTML.
 A page that links its stylesheet slice may load 16,000 bytes. The
 slice contains the page's `core.css`, `extras.css` and shell rules.
 Each component script it loads (`copy.js`, `select.js`, `calendar.js`,
-`datetime.js`) adds its own size to that. A live or
-polling page links the slice for every page and loads every script, so
-it has its shell's own limit, never under 16,000, with `live.js` and
-the component scripts on top. A page that links the whole set of
-stylesheets
-may load 40,000 bytes, and its report names the two edits that would
-link its slice instead, or says why the file can't be sliced.
+`datetime.js`) adds its own size to that. In the topbar, sidebar and
+console shells, so does the part of `data.css` that a page with a table
+or a chart links. A live or polling page links the slice for every page
+and loads every script, so it has its shell's own limit, never under
+16,000, with `live.js` and the component scripts on top, and a fixed
+2,000 bytes if it links `data.css`, whichever shell it uses. A page that
+links the whole set of stylesheets may load 40,000 bytes, and its report
+names the two edits that would link its slice instead, or says why the
+file can't be sliced.
 
 `Screens` runs the same check after it times the screens, so the
-scaffold's perf test already does this. Call `FirstLoad` yourself to
-check pages outside that test. Unlike `Screens`, it also runs under
-`-short` and can be called more than once.
+scaffold's perf test already does this, but it only reports a page
+over its limit unless `budgets.txt` has a weight record for that page
+or a `weight *` record: see below. `FirstLoad` always fails when a
+page is over its limit, which is how Rastrillo holds its own shells to
+these limits. Call it yourself to check pages outside the
+perf test. Unlike `Screens`, it also runs under `-short` and can be
+called more than once.
 
-When a page is over, the failure names its largest files:
+When a page is over, the report names its largest files:
 
 ```
-GET /orders: 25690 bytes of framework CSS and JS, gzipped, over its 23600-byte budget (16000 bytes for a column page, plus select.js); its largest files are core.css's slice (10840 bytes), select.js (7210 bytes), fiesta.js (1960 bytes); if it cannot be lighter, record `weight GET /orders 28300 <reason>` in .rastrillo/budgets.txt: its weight plus 10%, rounded up to the next 100
+GET /orders: 25690 bytes of framework CSS and JS, gzipped, over its 23600-byte budget (16000 bytes for a column page, plus select.js); its largest files are core.css's slice (10840 bytes), select.js (7210 bytes), fiesta.js (1960 bytes)
 ```
+
+When the page fails, the same line goes on to say what record would let
+it through, as `weight GET /orders 28300 <reason>`: its weight plus 10%,
+rounded up to the next 100. A page of under 100 bytes or so is given
+its weight plus 10%, unrounded.
 
 For a page that links the whole set of stylesheets, it names the files that
 grew instead. A file grows when you edit your copy in `static/`. Run
@@ -132,16 +143,31 @@ grew instead. A file grows when you edit your copy in `static/`. Run
 put the shipped file back. If no file grew, the failure lists every
 framework file the page loads, so you can see which it should not.
 
-A page that can't be lighter gets a weight record in `budgets.txt`, its
-whole limit in gzipped bytes, with a reason:
+When `Screens` reported any page without failing it, it ends with one
+line for the whole walk, counting the pages over budget, naming the
+heaviest, and saying how many failed, if any did. To make `Screens` fail on weight,
+record a limit in `budgets.txt`, in gzipped bytes, with a reason:
+`weight *` for every page, or a weight record for one page, which takes
+the place of `weight *` for that page:
 
 ```
-weight GET /reports  18000  draws every chart on one page
+weight *             24000  the design loads light.js on every page
+weight GET /reports  28000  draws every chart on one page
 ```
 
-A page over its record is told to raise it the same way. Like a size
-record, it fails once the page is back within its usual limit, and
-asks to be lowered once the page weighs under 60% of it.
+A `weight *` limit is the same for every page, live or not, with no
+allowance added for the scripts or `data.css` it loads.
+
+A page over its record is told to raise it the same way, but no higher
+than the limit it would have without one, if it is within that. A page that
+gets lighter never fails `Screens`: once it weighs under 60% of its
+record, a line starting `advice:` suggests a lower number, or deleting
+the record. When there is a `weight *` record, a page record that allows
+more is suggested for deletion once the page is back within the
+`weight *` limit; one that allows less stays, holding its page to the
+tighter limit. `FirstLoad` still fails on a record that should be
+lowered or deleted. A record for a page that no longer exists fails
+either way.
 
 `FirstLoad` also checks each sliced page's hooks. When the slice lacks
 a rule for a hook that the full stylesheets would apply to the page,
@@ -191,5 +217,7 @@ top-level test. Redirects are not followed: `Path` must answer `Expect`
 `CI` is set. Locally, they print every measurement and pass the timing
 checks, because a busy laptop says nothing reliable about speed.
 `Screens` also checks first-load weight, which fails on every machine
-when a page is over budget, because a file's size is the same
-everywhere. `make perf` shows each measurement either way.
+once `budgets.txt` has a weight record for the page or a `weight *`
+record, because a file's size is the same everywhere. Without one, it
+reports the page and passes. `make perf` shows each measurement either
+way.
