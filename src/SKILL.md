@@ -38,11 +38,11 @@ Read the topic before you start work it covers, not after the source:
 | update parts of a page when data changes: live regions, forms that swap in place | `skill/live.md` |
 | use the CLI beyond `new`, manifests, doctor, pins, native or PWA | `skill/tooling.md` |
 | serve JSON or MCP, mint tokens, connect an agent with Claude Code, Codex, claude.ai or ChatGPT (OAuth needs sign-in; never put a secret in the URL), write `Authorize`, declare an `op.Define` operation, test parity | `skill/api.md`, `skill/mcp.md`, `skill/operations.md` |
+| encrypt or sign, in Go or a browser | `skill/encrypt.md` |
 | offer, run or record a security review | `skill/security.md` |
 
 At the start of a session run `make security` (or `rastrillo
-security`); if it says a review is due, tell the person and offer one
-(`skill/security.md`).
+security`); if it says a review is due, tell the person and offer one.
 
 ## Pick a shape
 
@@ -63,15 +63,18 @@ rastrillo new notes && cd notes && go mod tidy && go test ./...
 `bare`, `go test ./...`) and its tests, which sign in for you in
 `accounts`; it compiles, passes and serves before you write a line, so
 never hand-write them. The scaffolded `AGENTS.md` is the source of
-truth for that app's code; this file stays the framework's.
+truth for that app's code; this file is the framework's.
+
+If the app is for a real organisation, product or event, ask for its
+logo and a description before it goes public (`skill/tooling.md`).
 
 **Strict CSP:** browsers silently drop `style` attributes,
 `<style>` blocks, inline scripts and `on*` handlers; use classes and
 files in `static/`. `make csp` finds them.
 
 **Look before you build.** Most things an app needs already ship: a
-picture grid (`media-grid`), the API token page (`api-tokens`), job
-status pages, money fields. Check the index first.
+picture grid (`media-grid`), the API token page (`api-tokens`),
+money fields. Check the index first.
 
 ## App shape
 
@@ -94,7 +97,8 @@ which registers everything: `/static`,
 `routes.Mount("/api/v1/mcp", app.mcp, "mcp")` and
 `routes.Mount("/api/v1", app.api, "api")` outside the page group (both
 use a bearer token), then every page in a `routes.Group`
-starting `Guard("csrf", csrf.Protect(app.origin))` and
+starting `Guard("csrf", csrf.Protect(app.origin))`,
+`Guard("origin", ui.WithOrigin(app.origin))` and
 `Guard("pages", pages.Middleware)`. Owned pages go in a `Group` within,
 behind the session guard (`app.auth.RequireSession` with
 `--auth=signin`). An action, `func (app *App) home(visit
