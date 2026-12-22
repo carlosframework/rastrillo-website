@@ -68,6 +68,7 @@ const exists = (p) => {
     ["list-screen.html", "the List screen components"],
     ["display.html", "the Display components"],
     ["form.html", "the Form components"],
+    ["names.html", "the Names components"],
     ["choices-and-actions.html", "the Choices and actions components"],
     ["date-and-time.html", "the Date and time components"],
     ["formats.html", "Dates, numbers and names"],
@@ -86,6 +87,11 @@ const exists = (p) => {
   // drop a theme or a language, change the number here on purpose.
   const MIN_THEMES = 3;
   const MIN_LOCALES = 12;
+  // The one directory beside the themes that is not one: since v0.62.0
+  // dsgen writes the rich-text editor's files to rte/<12 hex>/, a hash
+  // of their contents.
+  const RTE = "rte";
+  const RTE_FILES = ["rte.css", "rte-field.js", "rte-editor.js"];
 
   // Files a browser would be served from the gallery: dotfiles are
   // build bookkeeping, and the top-level _redirects goes to the root.
@@ -173,7 +179,7 @@ const exists = (p) => {
   //    that turns "the tree silently didn't generate" from a deploy into
   //    a red build: a gallery missing one theme, one language or one
   //    page still looks like a gallery from the outside.
-  const themes = dirs(out);
+  const themes = dirs(out).filter((name) => name !== RTE);
   dsFiles = got;
   dsThemes = themes.length;
   dsShort = receipt?.short ?? "?";
@@ -193,6 +199,17 @@ const exists = (p) => {
           fail(`components: ${theme}/${locale} is missing ${label} (${file})`);
         }
       }
+    }
+  }
+
+  //    The editor's files, which the rich-text previews load.
+  const editors = dirs(join(out, RTE));
+  if (editors.length !== 1 || !/^[0-9a-f]{12}$/.test(editors[0])) {
+    fail(`components: ${RTE}/ holds ${editors.join(", ") || "nothing"}, want one directory named by a 12-digit hash`);
+  }
+  for (const editor of editors) {
+    for (const name of RTE_FILES) {
+      if (!exists(join(out, RTE, editor, name))) fail(`components: ${RTE}/${editor} is missing ${name}`);
     }
   }
 
