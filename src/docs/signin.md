@@ -63,6 +63,12 @@ after that. Either way, the screen tells them to email themselves a link
 instead. Wrong codes and passphrases do not count against the separate
 limit on how many links can be sent.
 
+A person who already has a passphrase can set a new one on the same page.
+That signs them out everywhere but in the browser they are using. Setting
+a first passphrase signs nobody out. If your sessions are [signed
+cookies](/docs/passwords#changing-a-password), a new passphrase signs
+nobody out either.
+
 ## Adding a sign-up step
 
 Some apps need something from a new person before they start, such as

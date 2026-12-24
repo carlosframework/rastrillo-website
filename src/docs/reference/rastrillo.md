@@ -82,7 +82,9 @@ a boot error.
 
 **`DBPath`** — opens SQLite with the pragma ordering and connection
 settings that have to be right. Blank it before `Serve` when your app
-opened its own handle.
+opened its own handle. In the path of a new database, a `?` is part of
+the file's name. If only the file with the name before the `?` exists,
+that one is opened, and a warning says so.
 
 **`DurableCommits`** — opens `DBPath` with `synchronous(FULL)` instead
 of `NORMAL`. SQLite syncs the WAL after each commit, helping preserve
@@ -95,7 +97,8 @@ older additive-only mechanism. In a new app use
 [`migrate`](/docs/reference/migrate) instead.
 
 **`Socket`** and **`Addr`** — the platform's activation contract. A
-systemd-activated listener (`LISTEN_FDS`) wins over both. Both empty,
+systemd-activated listener (`LISTEN_FDS`) wins over both, and can be used
+once: a second `Serve` in the same process returns an error. Both empty,
 `Serve` listens on `:$PORT` when `PORT` is set, and refuses to start
 when it is not a port; otherwise on `:8080`.
 [Hosting elsewhere](/docs/hosting-elsewhere#where-the-app-listens) has
@@ -111,6 +114,48 @@ when the app must restart, as on a new custom origin. Pass a context's
 `Done()` and call its cancel func, which is safe to call twice; closing
 a channel twice panics. If `Stop` is nil, only SIGTERM and SIGINT stop
 `Serve`.
+
+**`MaxConnections`**: how many connections may be open at once. Leave it
+at 0 for 4,096, or twice your live hub's `MaxStreams` when that is more.
+Your own number replaces that. It is never more than seven eighths of
+the open file limit (`ulimit -n`). If you set a higher number, `Serve`
+logs a warning and uses the most it can. `Serve` and `Handler` refuse 1
+and negative numbers.
+
+A handler is at work until it waits for more of the body, unless it has
+begun to answer. `Serve` never closes a connection whose handler is at
+work. When every connection is taken and a new one comes in, it closes
+the one that has been idle longest. If none is idle, it closes the
+connection whose request has been arriving longest.
+
+At most seven eighths of the connections can have a request at work. If
+another request arrives, `Serve` can close a connection whose request
+body is still arriving to make room. If there is none, the new request
+gets a 503 with `Retry-After` and "This app is busy. Try again in a
+moment.", or `{"status":503}` for a client whose `Accept` header
+includes `application/json`. `GET` and `HEAD` for `/healthz` and
+`/api/version` are answered even when the app is busy, so your host does
+not restart an app that is only busy.
+
+Set a higher number in these cases:
+
+- **Many live pages.** Each open live page keeps a request at work. If
+  you raise `live.Config.MaxStreams`, also pass the hub as
+  `Options.Live`, and the default follows. If you set `MaxConnections`
+  yourself, make it at least twice `MaxStreams`.
+- **A proxy in front.** Its connections are the ones that count. Set
+  `MaxConnections` higher than the number your proxy opens to the app,
+  the idle ones it keeps included.
+
+`Serve` ends a request if no part of its body arrives for about 20
+seconds. It ends a response if the client does not read any part of it
+for that long. A request whose body keeps arriving has no time limit,
+however slowly it arrives, and a handler can work for as long as it
+needs. If a handler sets a read or write deadline with
+`http.ResponseController`, reading the body or writing the response
+still fails when it passes. A longer one does not keep a stalled request
+open. A connection that a handler hijacks, such as a WebSocket, has
+only the deadlines you set on it.
 
 **`Locales`**, **`DefaultLocale`**, **`LocaleFS`** — the locale set and
 its catalogs.
@@ -176,7 +221,7 @@ spawns `<binary> sidecar run`. See [Agents](/docs/agents).
 the last request finishes and before the database closes, so work still
 running does not lose its database.
 
-**`ErrorPage`**: your own error page, for a failure your app never saw. The framework recovers a panicking handler outside the security headers, so outside your middleware too. Only `BasePath` sits further out, so the error page still gets the request's base. It logs the stack with a reference and calls this to render the body at 500. Unset, the response is a plain "Something went wrong.". `http.ErrAbortHandler` goes straight back up, and a panic *after* the first byte still leaves a broken page: the status is long gone by then, exactly as in `net/http`.
+**`ErrorPage`**: your own error page, for a failure your app never saw. The framework recovers a panicking handler outside the security headers, so outside your middleware too. Only `BasePath` sits further out, so the error page still gets the request's base. It logs the stack with a reference and calls this to render the body at 500. Unset, the response is a plain "Something went wrong.". A client whose `Accept` header includes `application/json` gets `{"status":500,"ref":"k3f9tq"}` instead, with the logged reference, and `ErrorPage` is not called. `http.ErrAbortHandler` goes straight back up, and a panic *after* the first byte still leaves a broken page: the status is long gone by then, exactly as in `net/http`.
 
 ```go
 type ErrorPageFunc func(w http.ResponseWriter, r *http.Request, status int, ref string)
@@ -219,6 +264,24 @@ NameInstance bool
 ```go
 BasePath basepath.Config
 ```
+
+## Pages browsers may not store
+
+`Handler` and `Serve` send `Cache-Control: no-store` when the request has
+a session cookie or your app's response sets a cookie. So a
+browser does not keep a page and show it after the person signs out. Your
+error pages are covered too. The 404s and redirects that `BasePath` itself
+answers hold nothing personal and do not get the header.
+
+Your own `Cache-Control` wins, wherever you set it. To let a signed-in
+person's browser keep a page and ask your app each time if it changed, set
+`private, no-cache` and an `ETag`. The browser may then show the page to
+whoever presses Back after the person signs out. To send no `Cache-Control` at all, set
+`w.Header()["Cache-Control"] = nil`.
+
+Files from `Assets.Handler` keep their own policy. If you serve files with
+`http.FileServer`, set a `Cache-Control` for them. Otherwise a signed-in
+person's browser downloads them again on every page.
 
 ## Ctx and RenderFunc
 
